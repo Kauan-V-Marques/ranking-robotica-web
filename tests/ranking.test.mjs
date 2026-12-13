@@ -18,6 +18,12 @@ test('formata voltas abaixo e acima de um minuto', () => {
   assert.equal(formatLap(120000), '2:00,000');
 });
 
+test('arredonda milissegundos fracionados sem gerar 60 segundos', () => {
+  assert.equal(formatLap(59999.6), '1:00,000');
+  assert.equal(formatLap(119999.7), '2:00,000');
+  assert.equal(formatLap(17620.4), '17,620 s');
+});
+
 test('diferença para o líder', () => {
   const rows = withGapToLeader([{ best_ms: 17620 }, { best_ms: 18110 }]);
   assert.deepEqual(rows.map((r) => r.gap_ms), [0, 490]);

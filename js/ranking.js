@@ -10,11 +10,15 @@ export const ROUND_LABELS = {
 
 const decimal = (value, digits) => value.toFixed(digits).replace('.', ',');
 
-/** 17620 -> "17,620 s"; 62345 -> "1:02,345" */
+/**
+ * 17620 -> "17,620 s"; 62345 -> "1:02,345"
+ * Rounds to whole milliseconds first, so 59999.6 becomes "1:00,000" instead of "60,000 s".
+ */
 export function formatLap(ms) {
-  if (ms < 60_000) return `${decimal(ms / 1000, 3)} s`;
-  const minutes = Math.floor(ms / 60_000);
-  const seconds = decimal((ms % 60_000) / 1000, 3).padStart(6, '0');
+  const total = Math.round(ms);
+  if (total < 60_000) return `${decimal(total / 1000, 3)} s`;
+  const minutes = Math.floor(total / 60_000);
+  const seconds = decimal((total % 60_000) / 1000, 3).padStart(6, '0');
   return `${minutes}:${seconds}`;
 }
 
