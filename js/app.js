@@ -30,7 +30,7 @@ const el = {
   error: document.querySelector('#error'),
 };
 
-const state = { event: null, categories: {}, category: null, ranking: [], mode: null, timer: null };
+const state = { event: null, categories: {}, category: null, ranking: [], mode: null, timer: null, request: 0 };
 
 function showError(message) {
   el.error.hidden = !message;
@@ -138,6 +138,9 @@ function renderMatches(matches) {
 }
 
 async function loadCategory(category) {
+  // Each call gets an id; a slower response from a previous tab or refresh is discarded
+  // so it cannot overwrite the category the user is looking at now.
+  const request = ++state.request;
   state.category = category;
   state.mode = state.event.categories[category].mode;
   setCategoryInUrl(category);
@@ -147,6 +150,7 @@ async function loadCategory(category) {
     source.ranking(state.event.id, category),
     state.mode === 'partidas' ? source.matches(state.event.id, category) : Promise.resolve([]),
   ]);
+  if (request !== state.request) return;
 
   state.ranking = state.mode === 'tempo' ? withGapToLeader(ranking.ranking) : ranking.ranking;
   renderPodium(state.ranking);
