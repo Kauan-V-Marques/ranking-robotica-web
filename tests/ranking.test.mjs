@@ -32,6 +32,15 @@ test('diferença para o líder', () => {
   assert.deepEqual(withGapToLeader([]), []);
 });
 
+test('robôs sem volta válida não quebram o tempo nem a diferença', () => {
+  assert.equal(formatLap(null), '—');
+  assert.equal(formatLap(undefined), '—');
+  assert.equal(formatGap(null), '—');
+  const rows = withGapToLeader([{ best_ms: 18110 }, { best_ms: null }, { best_ms: 17620 }]);
+  assert.deepEqual(rows.map((r) => r.gap_ms), [490, null, 0]);
+  assert.deepEqual(withGapToLeader([{ best_ms: null }]).map((r) => r.gap_ms), [null]);
+});
+
 test('saldo de rounds com sinal', () => {
   assert.equal(formatDiff(4), '+4');
   assert.equal(formatDiff(-2), '−2');

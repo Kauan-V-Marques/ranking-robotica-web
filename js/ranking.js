@@ -13,8 +13,10 @@ const decimal = (value, digits) => value.toFixed(digits).replace('.', ',');
 /**
  * 17620 -> "17,620 s"; 62345 -> "1:02,345"
  * Rounds to whole milliseconds first, so 59999.6 becomes "1:00,000" instead of "60,000 s".
+ * Robots without a valid run (null/undefined) are shown as "—" instead of "0,000 s".
  */
 export function formatLap(ms) {
+  if (ms == null || !Number.isFinite(ms)) return '—';
   const total = Math.round(ms);
   if (total < 60_000) return `${decimal(total / 1000, 3)} s`;
   const minutes = Math.floor(total / 60_000);
@@ -22,8 +24,9 @@ export function formatLap(ms) {
   return `${minutes}:${seconds}`;
 }
 
-/** Diferença para o líder: 0 -> "—", 490 -> "+0,490 s" */
+/** Diferença para o líder: 0 -> "—", 490 -> "+0,490 s", null -> "—" */
 export function formatGap(ms) {
+  if (ms == null) return '—';
   return ms === 0 ? '—' : `+${decimal(ms / 1000, 3)} s`;
 }
 
@@ -34,11 +37,16 @@ export function formatDiff(value) {
   return '0';
 }
 
-/** Acrescenta gap_ms (distância para a melhor volta do líder) em cada linha. */
+const hasTime = (value) => value != null && Number.isFinite(value);
+
+/**
+ * Acrescenta gap_ms (distância para a melhor volta do líder) em cada linha.
+ * Linhas sem volta válida (best_ms nulo) ficam com gap_ms = null e não viram o "líder".
+ */
 export function withGapToLeader(rows) {
-  if (rows.length === 0) return [];
-  const best = Math.min(...rows.map((r) => r.best_ms));
-  return rows.map((r) => ({ ...r, gap_ms: r.best_ms - best }));
+  const times = rows.map((r) => r.best_ms).filter(hasTime);
+  const best = times.length ? Math.min(...times) : null;
+  return rows.map((r) => ({ ...r, gap_ms: hasTime(r.best_ms) && best !== null ? r.best_ms - best : null }));
 }
 
 /** Ignora maiúsculas e acentos: "robo" encontra "Robô". */
