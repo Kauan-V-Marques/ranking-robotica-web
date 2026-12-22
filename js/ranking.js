@@ -117,3 +117,76 @@ export function escapeHtml(value) {
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
 }
+
+/** Sortable columns per category mode, with the direction a first click uses. */
+export const SORT_KEYS = {
+  partidas: {
+    position: 'asc', robot: 'asc', team: 'asc', points: 'desc', played: 'desc',
+    wins: 'desc', draws: 'desc', losses: 'asc', round_diff: 'desc',
+  },
+  tempo: { position: 'asc', robot: 'asc', team: 'asc', best_ms: 'asc', average_ms: 'asc', valid_runs: 'desc', gap_ms: 'asc' },
+};
+
+/**
+ * Stable sort by one column. Text compares accent-insensitively in pt-BR order;
+ * missing values (null, NaN, "") always go last, whatever the direction.
+ */
+export function sortRows(rows, key, direction = 'asc') {
+  const sign = direction === 'desc' ? -1 : 1;
+  const missing = (v) => v == null || v === '' || (typeof v === 'number' && !Number.isFinite(v));
+  const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((x, y) => {
+      const a = x.row[key];
+      const b = y.row[key];
+      if (missing(a) || missing(b)) return missing(a) === missing(b) ? x.index - y.index : missing(a) ? 1 : -1;
+      const diff = typeof a === 'number' && typeof b === 'number' ? a - b : collator.compare(String(a), String(b));
+      return diff === 0 ? x.index - y.index : sign * diff;
+    })
+    .map((x) => x.row);
+}
+
+/** Next sort state when a column header is clicked: first click uses the column default, then toggles. */
+export function nextSort(current, key, mode) {
+  const defaults = SORT_KEYS[mode] ?? {};
+  if (!(key in defaults)) return current;
+  if (current?.key === key) return { key, direction: current.direction === 'asc' ? 'desc' : 'asc' };
+  return { key, direction: defaults[key] };
+}
+
+/**
+ * Escapes `text` and wraps the parts matching `term` (accent- and case-insensitive)
+ * in <mark>. "Faísca" with term "fai" -> "<mark>Faí</mark>sca".
+ */
+export function highlight(text, term) {
+  const original = String(text ?? '');
+  const wanted = normalize(term);
+  if (!wanted) return escapeHtml(original);
+
+  // Normalized text plus, for each normalized char, the index of the original char it came from
+  let folded = '';
+  const origin = [];
+  [...original].forEach((char, index) => {
+    const n = char.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    for (const c of n) {
+      folded += c;
+      origin.push(index);
+    }
+  });
+  const chars = [...original];
+  let html = '';
+  let cursor = 0;
+  let from = folded.indexOf(wanted);
+  while (from !== -1 && wanted.length > 0) {
+    const start = origin[from];
+    const end = origin[from + wanted.length - 1] + 1;
+    if (start >= cursor) {
+      html += escapeHtml(chars.slice(cursor, start).join(''));
+      html += `<mark>${escapeHtml(chars.slice(start, end).join(''))}</mark>`;
+      cursor = end;
+    }
+    from = folded.indexOf(wanted, from + wanted.length);
+  }
+  return html + escapeHtml(chars.slice(cursor).join(''));
+}

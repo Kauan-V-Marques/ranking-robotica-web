@@ -1,0 +1,14 @@
+{
+  "name": "Ranking de Robótica",
+  "short_name": "Ranking",
+  "description": "Classificação de competições de robótica: sumô e seguidor de linha.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f5f7",
+  "theme_color": "#1b1f2a",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

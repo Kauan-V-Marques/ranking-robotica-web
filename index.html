@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ranking de Robótica</title>
   <meta name="description" content="Painel com a classificação ao vivo de competições de robótica: sumô e seguidor de linha.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>">
+  <meta name="theme-color" content="#1b1f2a">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -13,6 +15,8 @@
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
+  <a class="skip-link" href="#ranking">Pular para a classificação</a>
+
   <header class="hero">
     <div class="container hero-inner">
       <div>
@@ -21,6 +25,7 @@
         <p id="event-info" class="event-info"></p>
       </div>
       <div class="hero-controls">
+        <button type="button" id="theme-toggle" class="button hero-button" aria-label="Trocar tema">Tema automático</button>
         <label class="toggle" hidden>
           <input type="checkbox" id="auto-refresh">
           Atualizar a cada 15 s
@@ -30,8 +35,11 @@
     </div>
   </header>
 
-  <main class="container">
+  <main class="container" id="main">
+    <noscript><p class="error">Este painel precisa de JavaScript para carregar os resultados.</p></noscript>
+    <p id="offline" class="notice" role="status" hidden>Você está sem conexão. Mostrando os últimos dados salvos neste aparelho.</p>
     <p id="error" class="error" role="alert" hidden></p>
+    <p id="status" class="visually-hidden" aria-live="polite"></p>
 
     <nav id="tabs" class="tabs" role="tablist" aria-label="Categorias"></nav>
 
@@ -40,28 +48,57 @@
       <ol id="podium" class="podium"></ol>
     </section>
 
-    <section class="card" aria-labelledby="table-title">
+    <section id="ranking" class="card" aria-labelledby="table-title" tabindex="-1">
       <div class="card-header">
-        <h2 id="table-title">Classificação</h2>
-        <input id="search" type="search" placeholder="Filtrar por robô ou equipe" aria-label="Filtrar por robô ou equipe">
+        <div>
+          <h2 id="table-title">Classificação</h2>
+          <p id="result-count" class="muted small"></p>
+        </div>
+        <div class="card-actions">
+          <input id="search" type="search" placeholder="Filtrar por robô ou equipe ( / )" aria-label="Filtrar por robô ou equipe"
+                 aria-keyshortcuts="/" autocomplete="off">
+          <button type="button" id="export-ranking" class="button">Exportar CSV</button>
+        </div>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" role="tabpanel" aria-labelledby="table-title">
         <table id="ranking-table"></table>
+      </div>
+      <p class="hint">Clique no nome de um robô para ver as estatísticas dele.</p>
+    </section>
+
+    <section id="stats-section" class="card" aria-labelledby="stats-title" hidden>
+      <div class="card-header">
+        <h2 id="stats-title">Estatísticas da categoria</h2>
+      </div>
+      <div class="card-body">
+        <div id="kpis"></div>
+        <div id="chart-main" class="chart-box"></div>
+        <div id="chart-timeline" class="chart-box" hidden></div>
       </div>
     </section>
 
     <section id="matches-section" class="card" aria-labelledby="matches-title" hidden>
       <div class="card-header">
-        <h2 id="matches-title">Resultados</h2>
+        <h2 id="matches-title">Histórico de partidas</h2>
+        <div class="card-actions">
+          <label class="select">Robô <select id="history-robot"></select></label>
+          <label class="select">Fase <select id="history-round"></select></label>
+          <button type="button" id="export-matches" class="button">Exportar CSV</button>
+        </div>
       </div>
-      <ul id="matches" class="matches"></ul>
+      <div id="history"></div>
     </section>
   </main>
+
+  <dialog id="robot-dialog" aria-labelledby="robot-dialog-title">
+    <div id="robot-dialog-body"></div>
+  </dialog>
 
   <footer class="container footer">
     Dados servidos pela <a href="https://github.com/Kauan-V-Marques/robotica-api-flask">Robótica API</a> (Flask + MongoDB).
     Os dados de demonstração são fictícios.
     Use <code>?api=http://localhost:8000</code> para conectar a uma API rodando.
+    Funciona offline depois da primeira visita.
   </footer>
 </body>
 </html>

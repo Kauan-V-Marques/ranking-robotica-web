@@ -19,5 +19,7 @@ jobs:
         run: npm run lint
       - name: Unit tests with coverage
         run: npm run test:coverage
-      - name: Every demo file is valid JSON
-        run: for f in data/demo/*.json; do node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || exit 1; done
+      - name: Every demo file and the web manifest are valid JSON
+        run: for f in data/demo/*.json manifest.webmanifest; do node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || exit 1; done
+      - name: No known vulnerabilities in dependencies
+        run: npm audit --audit-level=high
