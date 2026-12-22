@@ -231,6 +231,68 @@ test('API failures show a readable error', async () => {
   assert.equal($('#auto-refresh').closest('label').hidden, false);
 });
 
+test('a sleeping API shows the waking message until it answers, then loads normally', async () => {
+  let release;
+  const woke = new Promise((resolve) => (release = resolve));
+  const source = demoSource({
+    live: true,
+    label: 'https://robotica.onrender.com',
+    wake: async ({ onSlow }) => {
+      onSlow();
+      await woke;
+    },
+  });
+  const dom = new JSDOM(html, { url: 'https://example.test/app/', pretendToBeVisual: true });
+  dom.window.matchMedia = () => ({ matches: false, addEventListener() {} });
+  const app = createApp(dom.window, { source, download: () => {} });
+  const $ = (s) => dom.window.document.querySelector(s);
+
+  const started = app.start();
+  await flush();
+  assert.equal($('#waking').hidden, false);
+  assert.match($('#waking').textContent, /Acordando o servidor/);
+  assert.match($('#status').textContent, /Acordando o servidor/);
+  assert.equal($('#error').hidden, true);
+
+  release();
+  await started;
+  assert.equal($('#waking').hidden, true);
+  assert.equal($('#event-name').textContent, 'Copa Sorocaba de Robotica 2026');
+  assert.equal($('#source-badge').textContent, 'Ao vivo');
+});
+
+test('an API that never wakes up hides the waking message and points to the demo data', async () => {
+  const { $ } = await boot({
+    source: demoSource({
+      live: true,
+      label: 'https://robotica.onrender.com',
+      wake: async ({ onSlow }) => {
+        onSlow();
+        throw new Error('o servidor não respondeu em 90 s: Failed to fetch');
+      },
+    }),
+  });
+  assert.equal($('#waking').hidden, true);
+  assert.equal($('#error').hidden, false);
+  assert.match($('#error').textContent, /não respondeu em 90 s.*robotica\.onrender\.com.*sem \?api=.*demonstração/);
+});
+
+test('a cached older index.html without the waking notice still loads from a live API', async () => {
+  const oldHtml = html.replace(/<p id="waking"[^]*?<\/p>/, '');
+  assert.ok(!oldHtml.includes('id="waking"'));
+  const dom = new JSDOM(oldHtml, { url: 'https://example.test/app/', pretendToBeVisual: true });
+  dom.window.matchMedia = () => ({ matches: false, addEventListener() {} });
+  const source = demoSource({ live: true, label: 'https://robotica.onrender.com', wake: async ({ onSlow }) => onSlow() });
+  await createApp(dom.window, { source, download: () => {} }).start();
+  assert.equal(dom.window.document.querySelector('#event-name').textContent, 'Copa Sorocaba de Robotica 2026');
+  assert.equal(dom.window.document.querySelector('#error').hidden, true);
+});
+
+test('the demo data never shows the waking message', async () => {
+  const { $ } = await boot();
+  assert.equal($('#waking').hidden, true);
+});
+
 test('a broken category response keeps the page usable', async () => {
   const { app, $ } = await boot({
     source: demoSource({ ranking: async (_id, c) => (c === 'sumo_500g' ? Promise.reject(new Error('HTTP 500')) : demo(`ranking-${c}.json`)) }),

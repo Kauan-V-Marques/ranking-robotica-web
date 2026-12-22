@@ -30,6 +30,7 @@ Web dashboard that shows **robotics competition standings**: podium, sortable ta
 - Auto-refresh every 15 s when connected to the API (paused while the browser tab is hidden)
 - Shareable links that keep category, search and sort (`?categoria=sumo_3kg&busca=delta&ordem=points:desc`)
 - Accessibility: skip link, keyboard-accessible tabs (arrow keys, Home/End), table captions, live region announcing updates, native `<dialog>`, visible focus, `prefers-reduced-motion`
+- **Cold-start aware**: the first request to a live API retries network and gateway errors for up to 90 s and shows a "waking up the server" notice, so a free-tier server that was asleep (Render) does not look broken
 - Defensive against the API: every field (text **and** numbers) is HTML-escaped, requests time out after 10 s, stale responses are discarded and only `http(s)` API addresses are accepted
 
 ## Stack
@@ -87,13 +88,23 @@ tests/               node:test suites (helpers, stats, charts, export, theme, re
 
 ## Using it with the API
 
-Start the [Robótica API](https://github.com/Kauan-V-Marques/robotica-api-flask) and pass its address in the URL:
+Without parameters the dashboard shows the bundled demo data. Pass the address of a running
+[Robótica API](https://github.com/Kauan-V-Marques/robotica-api-flask) in `?api=` to read real data:
 
 ```text
+https://kauan-v-marques.github.io/ranking-robotica-web/?api=https://<service>.onrender.com
 https://kauan-v-marques.github.io/ranking-robotica-web/?api=http://localhost:8000
 ```
 
 When connected, the badge switches to **Ao vivo** (live) and the auto-refresh option appears.
+
+**Live API for free:** the API repository has a Render Blueprint and a step-by-step guide
+([Deploy for free (Render + MongoDB Atlas)](https://github.com/Kauan-V-Marques/robotica-api-flask#deploy-for-free-render--mongodb-atlas)).
+It already allows this site's origin (`https://kauan-v-marques.github.io`) in `CORS_ORIGINS` and loads
+the sample competition on its first start. Render's free plan puts the server to sleep after
+15 minutes without traffic, so the first visit can take about 50 seconds: the page shows
+*"Acordando o servidor…"* and keeps retrying for up to 90 seconds. If the API stays unreachable,
+an error explains it, and opening the page without `?api=` shows the demo data.
 
 ## Running locally
 
@@ -116,7 +127,7 @@ npm run lint
 
 - **Helpers** (`ranking.test.mjs`): lap formatting (`17,620 s`, `1:02,345`) and rounding, gap to the leader, signed round difference, accent-insensitive filter, winner, podium ties, newest-first sorting, date ranges and invalid values
 - **Rendering** (`render.test.mjs`): tabs with roving tabindex, podium ties, both table formats, empty states, match order and winner, and HTML escaping of every API field
-- **Data source** (`source.test.mjs`): URL building and encoding, demo file paths, API error messages, request timeout and rejection of non-http API addresses
+- **Data source** (`source.test.mjs`): URL building and encoding, demo file paths, API error messages, request timeout and rejection of non-http API addresses; cold-start wake-up with a virtual clock (retries through 502/503/network errors, gives up at the deadline, no retry on 404, waking message while a slow request is pending)
 - **Demo data** (`demo-data.test.mjs`): every category has a ranking file, positions are ordered, points/games/round difference add up and matches reference robots from the ranking
 - **Sorting and highlight** (`table.test.mjs`): stable numeric/text sort, accents, missing values last, header toggling, `<mark>` highlighting that stays escaped
 - **Statistics** (`stats.test.mjs`): results from a robot's point of view (ids or names), summaries checked against the demo ranking, form, points timeline that ends at the ranking totals, KPIs, grouping and filters
@@ -124,7 +135,7 @@ npm run lint
 - **Theme** (`theme.test.mjs`): cycle, system preference, and storage that throws
 - **Views** (`render-views.test.mjs`): sortable headers with `aria-sort`, robot buttons, KPI cards, robot dialog in both modes, grouped history and filter options
 - **Service worker** (`sw.test.mjs`): runs `sw.js` in a `vm` sandbox with fake caches/fetch — every app and demo file is precached, old caches are dropped, cache-first for the shell (also with query strings), network-first with fallback for the API, 503 when nothing is available
-- **Integration** (`app.test.mjs`): the real `index.html` and controller in jsdom — initial load, sorting and URL state, restoring a shared link, search + Escape, `/` shortcut, robot dialog following the sorted/filtered view, tab keyboard navigation, history filters, CSV downloads, theme persistence, offline notice, stale responses and API errors
+- **Integration** (`app.test.mjs`): the real `index.html` and controller in jsdom — initial load, sorting and URL state, restoring a shared link, search + Escape, `/` shortcut, robot dialog following the sorted/filtered view, tab keyboard navigation, history filters, CSV downloads, theme persistence, offline notice, stale responses, API errors and the "waking up the server" notice
 
 GitHub Actions runs lint, the tests with coverage and a JSON check of the demo data on every push.
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { createSource, getJson, isApiUrl } from '../js/source.js';
+import { WAKE_UP, createSource, getJson, isApiUrl, isRetryable, wakeUp } from '../js/source.js';
 
 /** Fake fetch that records requested URLs and answers with the given status/body. */
 function fakeFetch({ status = 200, body = {}, rawBody } = {}) {
@@ -83,4 +83,111 @@ test('network errors are passed through', async () => {
     throw new TypeError('Failed to fetch');
   };
   await assert.rejects(getJson('/x', { fetchImpl: offline }), /Failed to fetch/);
+});
+
+// ------------------------------------------------------------------ cold start (wakeUp)
+
+/** Fake fetch that plays a script of answers: a number is an HTTP status, an Error is thrown. */
+function scriptedFetch(script, body = { ok: true }) {
+  const calls = [];
+  const impl = async (url) => {
+    calls.push(url);
+    const step = script[Math.min(calls.length - 1, script.length - 1)];
+    if (step instanceof Error) throw step;
+    return { ok: step >= 200 && step < 300, status: step, json: async () => (step < 300 ? body : {}) };
+  };
+  return { impl, calls };
+}
+
+/** Virtual clock: sleeping advances it instantly, so retry tests take no real time. */
+function virtualClock() {
+  let time = 0;
+  const sleeps = [];
+  return {
+    now: () => time,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+      time += ms;
+    },
+    sleeps,
+  };
+}
+
+test('HTTP errors carry the status code', async () => {
+  const { impl } = fakeFetch({ status: 503, body: { error: 'indisponível' } });
+  await assert.rejects(getJson('/x', { fetchImpl: impl }), (error) => error.status === 503);
+});
+
+test('only network errors, timeouts and gateway errors are retryable', () => {
+  assert.equal(isRetryable(new TypeError('Failed to fetch')), true);
+  assert.equal(isRetryable(new Error('tempo esgotado após 60 s')), true);
+  for (const status of [502, 503, 504]) assert.equal(isRetryable(Object.assign(new Error(), { status })), true);
+  for (const status of [400, 404, 500]) assert.equal(isRetryable(Object.assign(new Error(), { status })), false);
+});
+
+test('an awake server answers on the first try without the waking message', async () => {
+  const { impl, calls } = scriptedFetch([200], ['sumo_3kg']);
+  let slow = 0;
+  const result = await wakeUp('/api/robots/categories', { fetchImpl: impl, onSlow: () => (slow += 1) });
+  assert.deepEqual(result, ['sumo_3kg']);
+  assert.equal(calls.length, 1);
+  assert.equal(slow, 0);
+});
+
+test('a waking server is retried through gateway and network errors until it answers', async () => {
+  const clock = virtualClock();
+  const { impl, calls } = scriptedFetch([502, new TypeError('Failed to fetch'), 503, 200]);
+  let slow = 0;
+  const result = await wakeUp('/x', { fetchImpl: impl, onSlow: () => (slow += 1), ...clock });
+  assert.deepEqual(result, { ok: true });
+  assert.equal(calls.length, 4);
+  assert.equal(slow, 1, 'the waking message is shown once');
+  assert.deepEqual(clock.sleeps, [WAKE_UP.retryDelayMs, WAKE_UP.retryDelayMs, WAKE_UP.retryDelayMs]);
+});
+
+test('gives up with a clear message when the server never wakes up', async () => {
+  const clock = virtualClock();
+  const { impl, calls } = scriptedFetch([new TypeError('Failed to fetch')]);
+  await assert.rejects(wakeUp('/x', { fetchImpl: impl, ...clock }), /não respondeu em 90 s: Failed to fetch/);
+  assert.ok(clock.now() <= WAKE_UP.deadlineMs);
+  assert.equal(calls.length, Math.floor(WAKE_UP.deadlineMs / WAKE_UP.retryDelayMs));
+});
+
+test('errors that waiting cannot fix are not retried', async () => {
+  const clock = virtualClock();
+  const { impl, calls } = scriptedFetch([404]);
+  await assert.rejects(wakeUp('/x', { fetchImpl: impl, ...clock }), /HTTP 404/);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(clock.sleeps, []);
+});
+
+test('a single slow request shows the waking message while it is still pending', async () => {
+  let slow = false;
+  let seenWhilePending = false;
+  const slowFetch = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    seenWhilePending = slow;
+    return { ok: true, status: 200, json: async () => [] };
+  };
+  await wakeUp('/x', { fetchImpl: slowFetch, slowAfterMs: 5, onSlow: () => (slow = true) });
+  assert.equal(seenWhilePending, true);
+});
+
+test('each attempt is cut at the time left before the deadline', async () => {
+  const hanging = (_url, { signal }) =>
+    new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
+  const started = Date.now();
+  await assert.rejects(
+    wakeUp('/x', { fetchImpl: hanging, deadlineMs: 60, attemptTimeoutMs: 10_000, retryDelayMs: 5, slowAfterMs: 1 }),
+    /não respondeu em \d+ s: tempo esgotado/,
+  );
+  assert.ok(Date.now() - started < 1_000);
+});
+
+test('the live source wakes the API on a CORS-enabled route; the demo source needs no wake-up', async () => {
+  const { impl, calls } = scriptedFetch([200]);
+  const live = createSource('https://robotica.onrender.com/', { fetchImpl: impl });
+  await live.wake();
+  assert.deepEqual(calls, ['https://robotica.onrender.com/api/robots/categories']);
+  assert.equal(createSource(null, { fetchImpl: impl }).wake, undefined);
 });

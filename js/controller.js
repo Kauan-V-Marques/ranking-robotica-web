@@ -55,6 +55,7 @@ export function createApp(win, { source, download = browserDownload(win) }) {
     error: $('#error'),
     status: $('#status'),
     offline: $('#offline'),
+    waking: $('#waking'),
     themeToggle: $('#theme-toggle'),
     exportRanking: $('#export-ranking'),
     exportMatches: $('#export-matches'),
@@ -102,6 +103,12 @@ export function createApp(win, { source, download = browserDownload(win) }) {
 
   function announce(message) {
     el.status.textContent = message;
+  }
+
+  function showWaking(visible) {
+    if (!el.waking) return; // an older cached index.html may not have the notice yet
+    el.waking.hidden = !visible;
+    if (visible) announce(el.waking.textContent);
   }
 
   function updateUrl() {
@@ -344,6 +351,11 @@ export function createApp(win, { source, download = browserDownload(win) }) {
     el.autoRefresh.closest('label').hidden = !source.live;
 
     try {
+      if (source.wake) {
+        // A sleeping free-tier server takes ~50 s to boot: say so instead of looking broken
+        await source.wake({ onSlow: () => showWaking(true) });
+        showWaking(false);
+      }
       const events = await source.events();
       if (!Array.isArray(events) || events.length === 0) throw new Error('Nenhuma competição cadastrada.');
       const chosen = events.find((e) => e.id === params.get('evento')) ?? events[0];
@@ -362,9 +374,10 @@ export function createApp(win, { source, download = browserDownload(win) }) {
         showError(`Endereço da API inválido (${apiParam}). Use algo como ?api=http://localhost:8000. Mostrando os dados de demonstração.`);
       }
     } catch (error) {
+      showWaking(false);
       showError(
         source.live
-          ? `Não foi possível carregar os dados da API (${error.message}). Confira se ela está rodando em ${source.label}.`
+          ? `Não foi possível carregar os dados da API (${error.message}). Confira se ela está rodando em ${source.label} ou abra a página sem ?api= para ver os dados de demonstração.`
           : `Não foi possível carregar os dados (${error.message}).`,
       );
     }

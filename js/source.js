@@ -3,6 +3,23 @@
 export const REQUEST_TIMEOUT_MS = 10_000;
 
 /**
+ * First contact with a live API. Free hosts (Render) put the server to sleep when idle and the
+ * next request takes ~50 s while it boots, so the first call gets a long budget with retries and
+ * the page is told when it is taking longer than usual.
+ */
+export const WAKE_UP = {
+  deadlineMs: 90_000, // give up after this long in total
+  attemptTimeoutMs: 60_000, // one request may stay pending while the host boots the server
+  retryDelayMs: 3_000,
+  slowAfterMs: 3_000, // show the "waking up the server" message after this
+};
+
+/** Network errors, timeouts and gateway errors are worth retrying; other HTTP errors are not. */
+export function isRetryable(error) {
+  return error?.status === undefined || [502, 503, 504].includes(error.status);
+}
+
+/**
  * GET a JSON document. Fails with a readable message on HTTP errors (using the API's
  * {"error": "..."} body when present) and when the server does not answer in time.
  */
@@ -26,9 +43,50 @@ export async function getJson(url, { fetchImpl = globalThis.fetch, timeoutMs = R
     } catch {
       /* body is not JSON */
     }
-    throw new Error(message);
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
   }
   return response.json();
+}
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * GET ``url`` until it answers or ``deadlineMs`` runs out, calling ``onSlow`` once when the
+ * server takes longer than ``slowAfterMs`` (or the first attempt fails).
+ */
+export async function wakeUp(
+  url,
+  { fetchImpl = globalThis.fetch, onSlow = () => {}, now = Date.now, sleep = delay, ...settings } = {},
+) {
+  const { deadlineMs, attemptTimeoutMs, retryDelayMs, slowAfterMs } = { ...WAKE_UP, ...settings };
+  const started = now();
+  let slow = false;
+  const markSlow = () => {
+    if (!slow) {
+      slow = true;
+      onSlow();
+    }
+  };
+  const slowTimer = setTimeout(markSlow, slowAfterMs);
+  try {
+    for (;;) {
+      const remaining = deadlineMs - (now() - started);
+      try {
+        return await getJson(url, { fetchImpl, timeoutMs: Math.max(1, Math.min(attemptTimeoutMs, remaining)) });
+      } catch (error) {
+        if (!isRetryable(error)) throw error;
+        if (deadlineMs - (now() - started) <= retryDelayMs) {
+          throw new Error(`o servidor não respondeu em ${Math.round(deadlineMs / 1000)} s: ${error.message}`);
+        }
+        markSlow();
+        await sleep(retryDelayMs);
+      }
+    }
+  } finally {
+    clearTimeout(slowTimer);
+  }
 }
 
 function liveSource(baseUrl, options) {
@@ -38,6 +96,9 @@ function liveSource(baseUrl, options) {
   return {
     live: true,
     label: base,
+    // Cheap CORS-enabled route (/health is outside /api, so browsers cannot read it cross-origin)
+    wake: ({ onSlow } = {}) =>
+      wakeUp(`${base}/api/robots/categories`, { fetchImpl: options.fetchImpl, onSlow, ...options.wakeUp }),
     categories: () => get('/api/robots/categories'),
     events: () => get('/api/events'),
     event: (eventId) => get(`/api/events/${id(eventId)}`),
