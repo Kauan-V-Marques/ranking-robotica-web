@@ -8,6 +8,9 @@ import {
   formatDiff,
   formatGap,
   formatLap,
+  newestFirst,
+  normalize,
+  podiumRows,
   winnerSide,
   withGapToLeader,
 } from '../js/ranking.js';
@@ -71,4 +74,57 @@ test('intervalo de datas', () => {
 
 test('escapa HTML vindo da API', () => {
   assert.equal(escapeHtml('<b>"Robô" & cia</b>'), '&lt;b&gt;&quot;Robô&quot; &amp; cia&lt;/b&gt;');
+});
+
+test('invalid numbers never print NaN', () => {
+  assert.equal(formatLap(Number.NaN), '—');
+  assert.equal(formatGap(Number.NaN), '—');
+  assert.equal(formatGap(undefined), '—');
+  assert.equal(formatDiff(undefined), '—');
+  assert.equal(formatDiff(Number.NaN), '—');
+});
+
+test('gap is rounded to whole milliseconds like the lap time', () => {
+  assert.equal(formatGap(489.6), '+0,490 s');
+  assert.equal(formatGap(0.3), '—');
+  assert.equal(formatGap(61_000), '+61,000 s');
+});
+
+test('incomplete scores have no winner', () => {
+  assert.equal(winnerSide({ score_a: null, score_b: 1 }), null);
+  assert.equal(winnerSide({}), null);
+  assert.equal(winnerSide(undefined), null);
+});
+
+test('podium includes ties and skips rows without a valid position', () => {
+  const rows = [1, 2, 3, 3, 5, null, 0].map((position, i) => ({ position, robot: `R${i}` }));
+  assert.deepEqual(podiumRows(rows).map((r) => r.robot), ['R0', 'R1', 'R2', 'R3']);
+  assert.deepEqual(podiumRows([]), []);
+});
+
+test('matches are sorted newest first, keeping reverse API order on ties', () => {
+  const m = (id, played_at) => ({ id, played_at });
+  const sorted = newestFirst([
+    m('a', '2026-11-14T10:00:00Z'),
+    m('b', '2026-11-15T09:00:00Z'),
+    m('c', '2026-11-14T10:00:00Z'),
+    m('d', undefined),
+  ]);
+  assert.deepEqual(sorted.map((x) => x.id), ['b', 'c', 'a', 'd']);
+  const sameTime = [m('1', 'x'), m('2', 'x'), m('3', 'x')];
+  assert.deepEqual(newestFirst(sameTime).map((x) => x.id), ['3', '2', '1']);
+  assert.deepEqual(sameTime.map((x) => x.id), ['1', '2', '3'], 'input is not mutated');
+});
+
+test('date range across years and with missing or malformed dates', () => {
+  assert.equal(formatDateRange('2026-12-30', '2027-01-02'), '30/12/2026 a 02/01/2027');
+  assert.equal(formatDateRange('2026-11-14', null), '14/11/2026');
+  assert.equal(formatDateRange(undefined, undefined), '');
+  assert.equal(formatDateRange('14/11/2026', '15/11/2026'), '');
+});
+
+test('normalize handles missing values and surrounding spaces', () => {
+  assert.equal(normalize(null), '');
+  assert.equal(normalize('  ÁGUIA  '), 'aguia');
+  assert.equal(normalize(42), '42');
 });

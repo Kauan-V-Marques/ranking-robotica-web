@@ -1,82 +1,105 @@
-# Ranking de Robótica (painel web)
+# Robotics Ranking Dashboard
 
 ![CI](https://github.com/Kauan-V-Marques/ranking-robotica-web/actions/workflows/ci.yml/badge.svg)
 ![HTML](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)
 ![CSS](https://img.shields.io/badge/CSS3-1572B6?logo=css3&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?logo=javascript&logoColor=black)
 
-Painel web que mostra a **classificação de competições de robótica**: pódio, tabela completa e resultados das partidas. Ele consome a [Robótica API](https://github.com/Kauan-V-Marques/robotica-api-flask) (Flask + MongoDB) e também funciona sozinho, com dados de demonstração.
+Web dashboard that shows **robotics competition standings**: podium, full table and match results. It consumes the [Robótica API](https://github.com/Kauan-V-Marques/robotica-api-flask) (Flask + MongoDB) and also works on its own with bundled demo data.
 
-**Demonstração:** https://kauan-v-marques.github.io/ranking-robotica-web/
+**Live demo:** https://kauan-v-marques.github.io/ranking-robotica-web/
 
-![Painel com o ranking do sumô 3 kg](docs/screenshot.png)
+> The interface is in Brazilian Portuguese (the audience of the competitions); code, tests and docs are in English. All demo data is fictitious.
 
-## Funcionalidades
+![Dashboard showing the 3 kg sumo ranking](docs/screenshot.png)
 
-- Abas por categoria, com dois formatos:
-  - **sumô:** pontos, jogos, vitórias, empates, derrotas e saldo de rounds
-  - **seguidor de linha:** melhor volta, média, voltas válidas e diferença para o líder
-- Pódio com os três primeiros (empatados dividem a posição)
-- Filtro por robô ou equipe que ignora acentos e maiúsculas ("faisca" encontra "Faísca")
-- Lista de resultados com destaque para o vencedor
-- Atualização automática a cada 15 s quando conectado à API
-- Link compartilhável por categoria (`?categoria=seguidor_de_linha`)
-- Tema claro e escuro automático, layout responsivo e tabela acessível
-- Todo texto vindo da API é escapado antes de entrar no HTML
+## Features
 
-## Como funciona
+- One tab per category, in two formats:
+  - **sumo** (`partidas`): points, games, wins, draws, losses and round difference
+  - **line follower** (`tempo`): best lap, average, valid runs and gap to the leader
+- Podium with the top three; robots tied for a place all get a card
+- Robot/team filter that ignores accents and case ("faisca" finds "Faísca")
+- Match results, newest first, with the winner highlighted
+- Auto-refresh every 15 s when connected to the API (paused while the browser tab is hidden)
+- Shareable link per category (`?categoria=seguidor_de_linha`)
+- Keyboard-accessible tabs (arrow keys, Home/End), automatic light/dark theme, responsive layout
+- Defensive against the API: every field (text **and** numbers) is HTML-escaped, requests time out after 10 s, stale responses are discarded and only `http(s)` API addresses are accepted
 
-HTML, CSS e JavaScript puro em módulos ES, sem framework e sem etapa de build.
+## Stack
+
+| Area | Tooling |
+| --- | --- |
+| UI | HTML5, CSS3 (custom properties, grid), vanilla JavaScript ES modules, no framework, no build step |
+| Data | REST API (Flask + MongoDB) or static JSON demo files |
+| Tests | Node's built-in `node:test`, 39 tests, coverage report |
+| Quality | ESLint (flat config) |
+| CI / hosting | GitHub Actions, GitHub Pages |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Browser] --> A[js/app.js<br/>DOM, events, state]
+    A --> S[js/source.js<br/>fetch with timeout]
+    S -->|"?api=http://..."| API[(Robótica API<br/>Flask + MongoDB)]
+    S -->|default| D[(data/demo/*.json)]
+    A --> R[js/render.js<br/>HTML templates, escaped]
+    R --> F[js/ranking.js<br/>formatting, gap, filter, sorting]
+    A --> F
+```
+
+`app.js` is the only module that touches the DOM. Everything it renders comes from pure functions in `render.js` and `ranking.js`, which is what the tests cover.
+
+## Project structure
 
 ```text
 index.html
-css/style.css     visual, temas claro/escuro e versão mobile
-js/source.js      de onde vêm os dados: API real ou arquivos de demonstração
-js/ranking.js     funções puras: formatação de tempo, diferença para o líder, filtro
-js/app.js         monta a tela e trata os eventos
-data/demo/        respostas reais da API, salvas como JSON
-tests/            testes com o test runner nativo do Node
+css/style.css        layout, light/dark themes and mobile version
+js/source.js         where data comes from: real API or demo files (timeout, error messages)
+js/ranking.js        pure helpers: lap formatting, gap to leader, filter, podium, sorting
+js/render.js         pure functions that build the tabs, podium, table and match list HTML
+js/app.js            wires everything to the page and handles events
+data/demo/           sample API responses saved as JSON (fictitious data)
+tests/               node:test suites (helpers, rendering, data source, demo data)
 ```
 
-## Usando com a API
+## Using it with the API
 
-Suba a [Robótica API](https://github.com/Kauan-V-Marques/robotica-api-flask) e passe o endereço dela na URL:
+Start the [Robótica API](https://github.com/Kauan-V-Marques/robotica-api-flask) and pass its address in the URL:
 
 ```text
 https://kauan-v-marques.github.io/ranking-robotica-web/?api=http://localhost:8000
 ```
 
-Com a API conectada, o selo muda para **Ao vivo** e aparece a opção de atualização automática.
+When connected, the badge switches to **Ao vivo** (live) and the auto-refresh option appears.
 
-## Rodando localmente
+## Running locally
 
-Como o projeto usa módulos ES, ele precisa ser aberto por um servidor (não funciona com `file://`):
+ES modules need to be served over HTTP (`file://` does not work):
 
 ```bash
 python -m http.server 8080
-# ou
+# or
 npm start
 ```
 
-## Testes
+## Tests and lint
 
 ```bash
-npm test
+npm ci                  # dev dependencies (ESLint only)
+npm test                # all test suites
+npm run test:coverage   # same, with a coverage table
+npm run lint
 ```
 
-Os testes usam o `node:test` e cobrem a formatação de voltas (`17,620 s` e `1:02,345`), a diferença para o líder, o saldo com sinal, o filtro sem acentos, o vencedor da partida, o intervalo de datas e o escape de HTML. O GitHub Actions roda os testes e valida os dados de demonstração a cada push.
+- **Helpers** (`ranking.test.mjs`): lap formatting (`17,620 s`, `1:02,345`) and rounding, gap to the leader, signed round difference, accent-insensitive filter, winner, podium ties, newest-first sorting, date ranges and invalid values
+- **Rendering** (`render.test.mjs`): tabs with roving tabindex, podium ties, both table formats, empty states, match order and winner, and HTML escaping of every API field
+- **Data source** (`source.test.mjs`): URL building and encoding, demo file paths, API error messages, request timeout and rejection of non-http API addresses
+- **Demo data** (`demo-data.test.mjs`): every category has a ranking file, positions are ordered, points/games/round difference add up and matches reference robots from the ranking
 
----
+GitHub Actions runs lint, the tests with coverage and a JSON check of the demo data on every push.
 
-<details>
-<summary>English</summary>
+## License
 
-### Robotics Ranking Dashboard
-
-A vanilla **HTML/CSS/JavaScript** dashboard (ES modules, no framework, no build step) showing robotics competition standings: podium, full table and match results. It consumes the [Robotics API](https://github.com/Kauan-V-Marques/robotica-api-flask) (`?api=http://localhost:8000`) or falls back to bundled demo data.
-
-Sumo and line-follower formats, accent-insensitive filter, auto-refresh, shareable category links, light/dark themes, responsive layout, HTML escaping of API data and unit tests with Node's built-in test runner.
-
-Live demo: https://kauan-v-marques.github.io/ranking-robotica-web/
-
-</details>
+MIT

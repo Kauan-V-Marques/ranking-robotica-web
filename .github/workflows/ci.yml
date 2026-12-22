@@ -12,7 +12,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Testes das funcoes de formatacao e filtro
-        run: npm test
-      - name: Dados de demonstracao sao JSON valido
+          cache: npm
+      - name: Install dev dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests with coverage
+        run: npm run test:coverage
+      - name: Every demo file is valid JSON
         run: for f in data/demo/*.json; do node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || exit 1; done
