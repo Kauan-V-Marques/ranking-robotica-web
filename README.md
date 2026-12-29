@@ -40,7 +40,7 @@ Web dashboard that shows **robotics competition standings**: podium, sortable ta
 | UI | HTML5, CSS3 (custom properties, grid), vanilla JavaScript ES modules, inline SVG charts, no framework, no build step |
 | Data | REST API (Flask + MongoDB) or static JSON demo files |
 | Offline | Service worker + web app manifest (PWA) |
-| Tests | Node's built-in `node:test`, 106 tests (unit, service worker in a `vm` sandbox, jsdom integration), ~99% line coverage |
+| Tests | Node's built-in `node:test`, 121 tests (unit, service worker in a `vm` sandbox, jsdom integration), ~99% line coverage |
 | Quality | ESLint (flat config) |
 | CI / hosting | GitHub Actions, GitHub Pages |
 
