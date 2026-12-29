@@ -78,6 +78,24 @@ test('requests that hang are aborted after the timeout', async () => {
   await assert.rejects(getJson('/slow', { fetchImpl: hanging, timeoutMs: 20 }), /tempo esgotado/);
 });
 
+/** Fake fetch that answers the headers at once but whose body only ends when the request is aborted. */
+const stalledBody = (status) => async (_url, { signal }) => ({
+  ok: status < 300,
+  status,
+  json: () => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))),
+});
+
+test('a body that stalls after the headers is also cut by the timeout', { timeout: 2_000 }, async () => {
+  await assert.rejects(getJson('/stalled', { fetchImpl: stalledBody(200), timeoutMs: 20 }), /tempo esgotado/);
+});
+
+test('a stalled error body still reports the HTTP status', { timeout: 2_000 }, async () => {
+  await assert.rejects(
+    getJson('/stalled', { fetchImpl: stalledBody(503), timeoutMs: 20 }),
+    (error) => error.status === 503 && error.message === 'HTTP 503',
+  );
+});
+
 test('network errors are passed through', async () => {
   const offline = async () => {
     throw new TypeError('Failed to fetch');

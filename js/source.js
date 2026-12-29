@@ -21,33 +21,34 @@ export function isRetryable(error) {
 
 /**
  * GET a JSON document. Fails with a readable message on HTTP errors (using the API's
- * {"error": "..."} body when present) and when the server does not answer in time.
+ * {"error": "..."} body when present) and when the server does not answer in time. The timeout
+ * covers the body too: a connection that stalls after the headers must not hang the page.
  */
 export async function getJson(url, { fetchImpl = globalThis.fetch, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  let response;
   try {
-    response = await fetchImpl(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+    const response = await fetchImpl(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+    if (!response.ok) {
+      let message = `HTTP ${response.status}`;
+      try {
+        message = (await response.json()).error ?? message;
+      } catch {
+        /* body is not JSON, or did not arrive in time: the status is enough */
+      }
+      const error = new Error(message);
+      error.status = response.status;
+      throw error;
+    }
+    return await response.json();
   } catch (error) {
-    if (controller.signal.aborted) throw new Error(`tempo esgotado após ${timeoutMs / 1000} s`);
+    if (controller.signal.aborted && error.status === undefined) {
+      throw new Error(`tempo esgotado após ${timeoutMs / 1000} s`);
+    }
     throw error;
   } finally {
     clearTimeout(timer);
   }
-
-  if (!response.ok) {
-    let message = `HTTP ${response.status}`;
-    try {
-      message = (await response.json()).error ?? message;
-    } catch {
-      /* body is not JSON */
-    }
-    const error = new Error(message);
-    error.status = response.status;
-    throw error;
-  }
-  return response.json();
 }
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
